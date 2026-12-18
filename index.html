@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<!--
+  CartCraft storefront (frontend for the C++ Online Shopping Cart project)
+  - Talks to the C++ cpp-httplib server on http://localhost:8080
+  - Single file: HTML + CSS + plain JavaScript, no build tools, no frameworks
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CartCraft — Online Shopping &amp; Product Manager</title>
+  <style>
+    /* ---------- Colour palette (dark theme, deep crimson accent) ---------- */
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1e232d;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #b91c1c;
+      --accent-hover: #dc2626;
+      --border: #2a303c;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+
+    /* ---------- Header / hero banner with quick stats ---------- */
+    header {
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #1c1316 0%, var(--bg) 100%);
+      padding: 28px 20px 22px;
+    }
+    .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
+    .eyebrow { color: #fca5a5; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
+    h1 { margin: 0; font-size: 30px; letter-spacing: -0.01em; }
+    .subtitle { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+    .stats { display: flex; flex-wrap: wrap; gap: 12px; }
+    .stat { background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 10px; min-width: 110px; }
+    .stat span { display: block; font-size: 11px; color: var(--muted); }
+    .stat strong { font-size: 18px; }
+
+    /* ---------- Page layout: catalog on the left, cart on the right ---------- */
+    .layout { display: grid; grid-template-columns: 1fr 340px; gap: 22px; padding: 24px 20px 40px; }
+    @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+
+    /* ---------- Search / sort toolbar and category chips ---------- */
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+      background: var(--panel); padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .chip {
+      background: transparent; color: var(--muted); border: 1px solid var(--border);
+      border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 500;
+    }
+    .chip:hover { background: var(--panel-2); }
+    .chip.active { color: #fff; border-color: var(--accent); background: rgba(185, 28, 28, 0.2); }
+
+    input[type="text"], input[type="number"] {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 12px; font-size: 14px;
+    }
+    .toolbar input[type="text"] { flex: 1; min-width: 200px; }
+    button {
+      background: var(--accent); color: #fff; border: 0; border-radius: 8px;
+      padding: 9px 14px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    button.ghost:hover { border-color: var(--muted); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* ---------- Product cards ---------- */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .thumb { width: 100%; height: 155px; object-fit: cover; background: var(--panel-2); display: block; }
+    .card-body { padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+    .badge { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 2px 7px; }
+    .stock-ok { color: var(--ok); }
+    .stock-low { color: var(--warn); }
+    .stock-out { color: var(--err); }
+    .title { margin: 0; font-size: 16px; }
+    .price { font-size: 19px; font-weight: 700; margin-top: auto; }
+    .actions { display: flex; gap: 8px; }
+    .actions input { width: 66px; text-align: center; }
+    .actions button { flex: 1; }
+
+    /* ---------- Cart sidebar (sticky on desktop) ---------- */
+    .cart {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px; position: sticky; top: 20px; height: fit-content;
+    }
+    .cart h2 { margin: 0 0 12px; font-size: 19px; }
+    .cart-item { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .cart-item small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .empty { color: var(--muted); font-size: 14px; }
+    .promo-row { display: flex; gap: 8px; margin-top: 14px; }
+    .promo-row input { min-width: 0; flex: 1; }
+    .toggle-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+    .summary { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; font-size: 14px; }
+    .summary div { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .summary .grand { font-size: 17px; font-weight: 700; color: #fff; margin-top: 8px; }
+    .checkout-btn { width: 100%; margin-top: 12px; padding: 11px; }
+    #toast { font-size: 13px; min-height: 18px; margin-bottom: 10px; }
+
+    /* ---------- Tabs: Shop / Track Order / Inventory ---------- */
+    .tabs { display: flex; gap: 8px; padding: 18px 20px 0; }
+    .tab { background: var(--panel); color: var(--muted); border: 1px solid var(--border); }
+    .tab:hover { background: var(--panel-2); }
+    .tab.active { color: #fff; border-color: var(--accent); background: rgba(185, 28, 28, 0.2); }
+    .page { padding: 20px 20px 40px; }
+    .hidden { display: none !important; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+    .panel h2 { margin: 0 0 12px; font-size: 19px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .row input[type="text"] { flex: 1; min-width: 200px; }
+
+    /* ---------- Order tracking timeline ---------- */
+    .timeline { display: flex; gap: 6px; margin: 14px 0; }
+    .step { flex: 1; text-align: center; font-size: 12px; color: var(--muted); }
+    .step .dot { height: 6px; border-radius: 999px; background: var(--panel-2); margin-bottom: 6px; }
+    .step.done { color: var(--text); }
+    .step.done .dot { background: var(--ok); }
+    .order-line { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .order-line button { padding: 5px 10px; font-size: 12px; }
+    .pill { font-size: 12px; border-radius: 999px; padding: 2px 9px; border: 1px solid var(--border); }
+    .pill.Delivered { color: var(--ok); border-color: var(--ok); }
+    .pill.Shipped { color: #60a5fa; border-color: #60a5fa; }
+    .pill.Packed { color: var(--warn); border-color: var(--warn); }
+
+    /* ---------- Inventory table ---------- */
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; }
+    td input[type="number"] { width: 70px; padding: 6px 8px; }
+    td button { padding: 6px 10px; font-size: 12px; }
+    .table-wrap { overflow-x: auto; }
+
+    /* Floating "Cart" button, only on phones (the cart sits below the products there) */
+    .cart-fab {
+      display: none; position: fixed; right: 16px; bottom: 16px; z-index: 10;
+      background: var(--accent); color: #fff; text-decoration: none; font-weight: 600;
+      padding: 12px 18px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+    }
+    @media (max-width: 960px) { .cart-fab { display: block; } .cart { position: static; } }
+
+    /* ---------- Algorithm & complexity footer strip ---------- */
+    .algo-strip {
+      border-top: 1px solid var(--border); padding: 14px 20px 24px; color: var(--muted);
+      font-size: 12px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between;
+    }
+    .algo-strip strong { color: var(--text); }
+
+    /* ---------- Receipt modal ---------- */
+    dialog {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px; max-width: 420px; width: 92%;
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+    .receipt-line { display: flex; justify-content: space-between; font-size: 14px; padding: 3px 0; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 14px; }
+
+    /* When printing, show only the receipt */
+    @media print {
+      body > *:not(dialog) { display: none !important; }
+      dialog::backdrop { background: none; }
+      dialog { position: static; border: 0; color: #000; background: #fff; }
+      .modal-actions, .no-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===== HERO: title + live stats ===== -->
+  <header>
+    <div class="wrap hero">
+      <div>
+        <div class="eyebrow">C++ Backend · DSA Showcase</div>
+        <h1>CartCraft Storefront</h1>
+        <p class="subtitle">Search by ID (Binary Search), by name (Linear Search), or sort by price (Merge Sort).</p>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>Catalog Items</span><strong id="statProducts">0</strong></div>
+        <div class="stat"><span>Cart Units</span><strong id="statUnits">0</strong></div>
+        <div class="stat"><span>Subtotal</span><strong id="statSubtotal">$0.00</strong></div>
+        <div class="stat"><span>Orders Placed</span><strong id="statOrders">0</strong></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== TABS ===== -->
+  <nav class="wrap tabs">
+    <button class="tab active" data-tab="shopPage">Shop</button>
+    <button class="tab" data-tab="trackPage">Track Order</button>
+    <button class="tab" data-tab="stockPage">Inventory &amp; Restock</button>
+  </nav>
+
+  <main class="wrap layout" id="shopPage">
+    <!-- ===== LEFT: search bar, categories, product grid ===== -->
+    <section>
+      <div class="toolbar">
+        <input type="text" id="searchInput" placeholder="Search by ID (e.g. 101) or name (e.g. mouse)..." />
+        <button id="searchBtn">Search</button>
+        <button class="ghost" id="sortBtn">Sort by Price</button>
+        <button class="ghost" id="resetBtn">Reset</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div id="toast"></div>
+      <div class="grid" id="productGrid"></div>
+    </section>
+
+    <!-- ===== RIGHT: shopping cart ===== -->
+    <aside class="cart" id="cart">
+      <h2>Shopping Cart</h2>
+      <div id="cartItems" class="empty">Your cart is empty.</div>
+
+      <div class="promo-row">
+        <input type="text" id="promoInput" placeholder="Promo code (try SAVE10)" />
+        <button class="ghost" id="promoBtn">Apply</button>
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="taxToggle" />
+        Include 8% estimated tax
+      </label>
+
+      <div class="summary">
+        <div><span>Subtotal</span><span id="sumSubtotal">$0.00</span></div>
+        <div><span>Discount</span><span id="sumDiscount">-$0.00</span></div>
+        <div><span>Tax</span><span id="sumTax">$0.00</span></div>
+        <div class="grand"><span>Total</span><span id="sumTotal">$0.00</span></div>
+      </div>
+
+      <button class="checkout-btn" id="checkoutBtn" disabled>Checkout &amp; Print Receipt</button>
+    </aside>
+  </main>
+
+  <!-- ===== TRACK ORDER PAGE ===== -->
+  <section class="wrap page hidden" id="trackPage">
+    <div class="panel">
+      <h2>Track Your Order</h2>
+      <div class="row">
+        <input type="text" id="trackInput" placeholder="Enter tracking ID (e.g. ORD-1001)" />
+        <button id="trackBtn">Track</button>
+      </div>
+      <div id="trackResult" style="margin-top:12px;"></div>
+    </div>
+    <div class="panel">
+      <h2>All Orders</h2>
+      <div id="orderList" class="empty">No orders yet.</div>
+    </div>
+  </section>
+
+  <!-- ===== INVENTORY PAGE ===== -->
+  <section class="wrap page hidden" id="stockPage">
+    <div class="stats" style="margin-bottom:18px;">
+      <div class="stat"><span>Units in Stock</span><strong id="invUnits">0</strong></div>
+      <div class="stat"><span>Units Sold</span><strong id="invSold">0</strong></div>
+      <div class="stat"><span>Low Stock (&le; 5)</span><strong id="invLow" style="color:var(--warn)">0</strong></div>
+      <div class="stat"><span>Out of Stock</span><strong id="invOut" style="color:var(--err)">0</strong></div>
+    </div>
+    <div class="panel">
+      <h2>Stock Levels <small style="font-size:12px; color:var(--muted); font-weight:400;">least stock first (Merge Sort by stock)</small></h2>
+      <div id="invToast" style="font-size:13px; min-height:18px;"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>Product</th><th>Category</th><th>Price</th><th>In Stock</th><th>Sold</th><th>Status</th><th>Restock</th></tr></thead>
+          <tbody id="invBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Mobile shortcut to the cart -->
+  <a class="cart-fab" href="#cart">Cart (<span id="fabUnits">0</span>)</a>
+
+  <!-- ===== FOOTER: which backend algorithm powers each feature ===== -->
+  <footer class="wrap algo-strip">
+    <span><strong>Search by ID:</strong> Binary Search · O(log n)</span>
+    <span><strong>Search by Name:</strong> Linear Search · O(n·m)</span>
+    <span><strong>Sort by Price:</strong> Merge Sort · O(n log n)</span>
+    <span><strong>Cart Total:</strong> single pass · O(k)</span>
+    <span><strong>Track Order:</strong> Binary Search · O(log k)</span>
+    <span><strong>Stock Report:</strong> Merge Sort by stock · O(n log n)</span>
+  </footer>
+
+  <!-- ===== RECEIPT MODAL ===== -->
+  <dialog id="receiptDialog">
+    <h3 style="margin-top:0;">Order Receipt</h3>
+    <div id="receiptBody"></div>
+    <p class="no-print" style="font-size:12px; color:var(--muted);">
+      Keep your tracking ID to follow your order in the Track Order tab.
+    </p>
+    <div class="modal-actions">
+      <button id="printBtn">Print</button>
+      <button class="ghost" id="closeReceiptBtn">Close</button>
+    </div>
+  </dialog>
+
+  <script>
+    // =================================================================
+    // 0. OFFLINE MODE (for static hosting like Vercel)
+    //    If the C++ server is not there, the same logic runs here in
+    //    JavaScript: Binary Search by ID, Linear Search by name, Merge Sort.
+    //    When the C++ server is running, it is always used instead.
+    // =================================================================
+    const START_CATALOG = [
+      { id: 101, name: "Mechanical Keyboard", category: "Peripherals", price: 79.99, stock: 10 },
+      { id: 102, name: "Wireless Mouse", category: "Peripherals", price: 24.50, stock: 25 },
+      { id: 103, name: "USB-C Hub", category: "Accessories", price: 34.00, stock: 15 },
+      { id: 104, name: "Laptop Stand", category: "Accessories", price: 45.99, stock: 8 },
+      { id: 105, name: "Noise-Cancel Headphones", category: "Audio & Video", price: 129.00, stock: 6 },
+      { id: 106, name: "Webcam HD 1080p", category: "Audio & Video", price: 59.90, stock: 12 },
+      { id: 107, name: "Gaming Mouse Pad", category: "Accessories", price: 14.99, stock: 30 },
+      { id: 108, name: "Smart Watch", category: "Wearables", price: 199.00, stock: 5 },
+      { id: 109, name: "27-inch Monitor", category: "Displays", price: 229.00, stock: 7 },
+      { id: 110, name: "Portable Monitor 15.6", category: "Displays", price: 149.00, stock: 4 },
+      { id: 111, name: "Bluetooth Speaker", category: "Audio & Video", price: 39.99, stock: 18 },
+      { id: 112, name: "USB Microphone", category: "Audio & Video", price: 69.00, stock: 9 },
+      { id: 113, name: "Fitness Band", category: "Wearables", price: 49.99, stock: 14 },
+      { id: 114, name: "Wireless Earbuds", category: "Audio & Video", price: 89.00, stock: 11 },
+      { id: 115, name: "External SSD 1TB", category: "Storage", price: 109.00, stock: 6 },
+      { id: 116, name: "USB Flash Drive 64GB", category: "Storage", price: 12.99, stock: 40 },
+      { id: 117, name: "MicroSD Card 128GB", category: "Storage", price: 18.50, stock: 22 },
+      { id: 118, name: "Ergonomic Keyboard", category: "Peripherals", price: 64.00, stock: 3 },
+      { id: 119, name: "Graphics Drawing Tablet", category: "Peripherals", price: 74.50, stock: 5 },
+      { id: 120, name: "Laptop Backpack", category: "Accessories", price: 42.00, stock: 16 },
+      { id: 121, name: "Power Bank 20000mAh", category: "Accessories", price: 35.99, stock: 20 },
+      { id: 122, name: "Fast Charger 65W", category: "Accessories", price: 29.99, stock: 24 },
+      { id: 123, name: "Gaming Controller", category: "Gaming", price: 54.99, stock: 10 },
+      { id: 124, name: "Gaming Headset", category: "Gaming", price: 79.00, stock: 2 }
+    ].map(p => ({ ...p, sold: 0 }));
+
+    // Offline data is saved in the browser (localStorage) so orders survive a reload
+    const SAVE_KEY = "cartcraft-v2";
+    const local = JSON.parse(localStorage.getItem(SAVE_KEY) || "null") ||
+      { catalog: START_CATALOG, cart: [], orders: [], nextOrder: 1001 };
+    const saveLocal = () => localStorage.setItem(SAVE_KEY, JSON.stringify(local));
+
+    // Binary Search on any list sorted by a number field (products by id, orders by number)
+    function localBinarySearch(list, field, value) {
+      let lo = 0, hi = list.length - 1;
+      while (lo <= hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (list[mid][field] === value) return mid;
+        if (list[mid][field] < value) lo = mid + 1; else hi = mid - 1;
+      }
+      return -1;
+    }
+
+    // Merge Sort by "price" or "stock" (smallest first)
+    function localMergeSort(list, key) {
+      if (list.length <= 1) return list;
+      const mid = Math.floor(list.length / 2);
+      const left = localMergeSort(list.slice(0, mid), key), right = localMergeSort(list.slice(mid), key);
+      const out = [];
+      while (left.length && right.length) out.push(left[0][key] <= right[0][key] ? left.shift() : right.shift());
+      return out.concat(left, right);
+    }
+
+    // Same status rule as the C++ server: one step per minute
+    function localStatus(placedAt) {
+      const minutes = Math.floor((Date.now() / 1000 - placedAt) / 60);
+      return minutes < 1 ? "Placed" : minutes < 2 ? "Packed" : minutes < 3 ? "Shipped" : "Delivered";
+    }
+    function localOrderJson(o) {
+      return {
+        orderId: "ORD-" + o.number, status: localStatus(o.placedAt), placedAt: o.placedAt, total: o.total,
+        items: o.items.map(c => ({ productId: c.productId, name: c.name, quantity: c.quantity, lineTotal: c.quantity * c.unitPrice }))
+      };
+    }
+
+    function localApi(url, method) {
+      const u = new URL(url, location.href), q = u.searchParams;
+      const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
+      const copy = list => list.map(p => ({ ...p }));
+      const findProduct = id => localBinarySearch(local.catalog, "id", id);
+      const readIdQty = () => {
+        const id = q.get("productId") || "", qty = q.get("quantity") || "";
+        if (!/^\d+$/.test(id) || !/^\d+$/.test(qty)) return { error: "productId and quantity must be numbers." };
+        const quantity = parseInt(qty, 10);
+        if (quantity <= 0) return { error: "Quantity must be at least 1." };
+        const index = findProduct(parseInt(id, 10));
+        if (index === -1) return { error: "Product not found." };
+        return { product: local.catalog[index], quantity };
+      };
+
+      if (u.pathname === "/api/products") {
+        const search = (q.get("search") || "").trim();
+        let result;
+        if (!search) result = copy(local.catalog);
+        else if (/^\d+$/.test(search)) {
+          const i = findProduct(parseInt(search, 10));
+          result = i === -1 ? [] : [{ ...local.catalog[i] }];
+        } else result = copy(local.catalog.filter(p => p.name.toLowerCase().includes(search.toLowerCase())));
+        if (q.get("sort") === "price") result = localMergeSort(result, "price");
+        return reply(result);
+      }
+      if (u.pathname === "/api/inventory") return reply(localMergeSort(copy(local.catalog), "stock"));
+      if (u.pathname === "/api/restock") {
+        const r = readIdQty();
+        if (r.error) return reply({ error: r.error }, 400);
+        r.product.stock += r.quantity;
+        saveLocal();
+        return reply({ message: "Restocked." });
+      }
+      if (u.pathname === "/api/cart" && method === "POST") {
+        const r = readIdQty();
+        if (r.error) return reply({ error: r.error }, 400);
+        const p = r.product;
+        if (r.quantity > p.stock) return reply({ error: `Only ${p.stock} left in stock.` }, 400);
+        p.stock -= r.quantity;
+        const line = local.cart.find(c => c.productId === p.id);
+        if (line) line.quantity += r.quantity;
+        else local.cart.push({ productId: p.id, name: p.name, quantity: r.quantity, unitPrice: p.price });
+        saveLocal();
+        return reply({ message: "Added to cart." });
+      }
+      if (u.pathname === "/api/cart") {
+        const items = local.cart.map(c => ({ productId: c.productId, name: c.name, quantity: c.quantity, lineTotal: c.quantity * c.unitPrice }));
+        return reply({ items, total: items.reduce((s, i) => s + i.lineTotal, 0) });
+      }
+      if (u.pathname === "/api/checkout") {
+        if (!local.cart.length) return reply({ error: "Your cart is empty." }, 400);
+        local.cart.forEach(c => { local.catalog[findProduct(c.productId)].sold += c.quantity; });
+        const order = {
+          number: local.nextOrder++, items: local.cart, placedAt: Math.floor(Date.now() / 1000),
+          total: local.cart.reduce((s, c) => s + c.quantity * c.unitPrice, 0)
+        };
+        local.orders.push(order);
+        local.cart = [];
+        saveLocal();
+        return reply(localOrderJson(order));
+      }
+      if (u.pathname === "/api/orders") {
+        const id = (q.get("id") || "").trim();
+        if (id) {
+          const digits = id.toLowerCase().replace(/^ord-/, "");
+          const i = /^\d+$/.test(digits) ? localBinarySearch(local.orders, "number", parseInt(digits, 10)) : -1;
+          if (i === -1) return reply({ error: "No order found with that tracking ID." }, 404);
+          return reply(localOrderJson(local.orders[i]));
+        }
+        return reply(local.orders.slice().reverse().map(localOrderJson));
+      }
+      return reply({ error: "Not found." }, 404);
+    }
+
+    // Try the C++ server first; if it is missing, switch to offline mode for good
+    let offlineMode = false;
+    async function apiFetch(url, options = {}) {
+      const method = options.method || "GET";
+      if (!offlineMode) {
+        try {
+          const res = await fetch(url, options);
+          if ((res.headers.get("content-type") || "").includes("application/json")) return res;
+        } catch (e) { /* server not reachable */ }
+        offlineMode = true;
+      }
+      return localApi(url, method);
+    }
+
+    // =================================================================
+    // 1. PRODUCT IMAGES + OFFLINE FALLBACK
+    //    Real photos come from Unsplash. If there is no internet (offline
+    //    lab demo) the <img> onerror handler swaps in FALLBACK_IMG, a local
+    //    SVG built right here, so the page never shows broken images.
+    // =================================================================
+    const PRODUCT_IMAGES = {
+      101: "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=600&q=70",
+      102: "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&w=600&q=70",
+      103: "https://images.unsplash.com/photo-1625842268584-8f3296236761?auto=format&fit=crop&w=600&q=70",
+      104: "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&w=600&q=70",
+      105: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=70",
+      106: "https://images.unsplash.com/photo-1588508065123-287b28e013da?auto=format&fit=crop&w=600&q=70",
+      107: "https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?auto=format&fit=crop&w=600&q=70",
+      108: "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=600&q=70"
+    };
+    // Products without a photo get a simple picture with their name on it
+    function namedImage(p) {
+      return "data:image/svg+xml;utf8," + encodeURIComponent(
+        `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='220'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#2a1216'/><stop offset='1' stop-color='#1e232d'/></linearGradient></defs><rect width='100%' height='100%' fill='url(#g)'/><text x='50%' y='45%' dominant-baseline='middle' text-anchor='middle' fill='#f3f4f6' font-family='sans-serif' font-size='22' font-weight='bold'>${esc(p.name)}</text><text x='50%' y='62%' dominant-baseline='middle' text-anchor='middle' fill='#fca5a5' font-family='sans-serif' font-size='14'>${esc(p.category || "")}</text></svg>`);
+    }
+    const FALLBACK_IMG = "data:image/svg+xml;utf8," + encodeURIComponent(
+      `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='220'><rect width='100%' height='100%' fill='#1e232d'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='#9ca3af' font-family='sans-serif' font-size='16'>Product Preview</text></svg>`
+    );
+
+    // =================================================================
+    // 2. PAGE STATE
+    // =================================================================
+    let products = [];                         // last product list from the server
+    let latestCart = { items: [], total: 0 };  // last cart from the server
+    let discountRate = 0;                      // 0.10 when SAVE10 is applied
+    const allCategories = new Set();           // categories for the filter chips
+    let activeCategory = "All";                // selected category chip
+    let currentSort = "";                      // "" or "price"
+
+    const $ = id => document.getElementById(id);   // short helper
+
+    // Escape text before putting it into HTML (safety habit)
+    function esc(text) {
+      return String(text).replace(/[&<>"']/g, c =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    const money = n => "$" + Number(n).toFixed(2);
+
+    // Show a short success / error message above the grid
+    function setToast(msg, isError = false) {
+      $("toast").style.color = isError ? "var(--err)" : "var(--ok)";
+      $("toast").textContent = msg;
+    }
+
+    // =================================================================
+    // 3. CATALOG: load from server, filter by category, draw cards
+    //    The C++ server decides which algorithm to run:
+    //      digits only -> Binary Search by ID, text -> Linear Search by name,
+    //      sort=price  -> Merge Sort
+    // =================================================================
+    async function loadProducts() {
+      const params = new URLSearchParams();
+      const search = $("searchInput").value.trim();
+      if (search) params.append("search", search);
+      if (currentSort) params.append("sort", currentSort);
+
+      try {
+        const res = await apiFetch(`/api/products?${params}`);
+        products = await res.json();
+      } catch (e) {
+        products = [];
+        setToast("Cannot reach the C++ server. Is it running on port 8080?", true);
+      }
+      $("statProducts").textContent = products.length;
+      renderChips();
+      renderProducts();
+    }
+
+    // Draw the category filter buttons
+    function renderChips() {
+      products.forEach(p => allCategories.add(p.category));   // remember every category seen
+      const names = ["All", ...allCategories];
+      $("chips").innerHTML = names.map(name =>
+        `<button class="chip ${name === activeCategory ? "active" : ""}" data-cat="${esc(name)}">${esc(name)}</button>`
+      ).join("");
+    }
+
+    // Draw one card per product (only those in the chosen category)
+    function renderProducts() {
+      const list = products.filter(p =>
+        activeCategory === "All" || p.category === activeCategory);
+
+      if (!list.length) {
+        $("productGrid").innerHTML = `<p class="empty">No products matched your query.</p>`;
+        return;
+      }
+
+      $("productGrid").innerHTML = list.map(p => {
+        // Stock indicator: green = plenty, amber = 5 or fewer, red = none
+        const stockClass = p.stock === 0 ? "stock-out" : p.stock <= 5 ? "stock-low" : "stock-ok";
+        const stockText = p.stock === 0 ? "Out of stock" : p.stock <= 5 ? `Only ${p.stock} left` : `${p.stock} in stock`;
+        const off = p.stock === 0 ? "disabled" : "";
+        return `
+          <article class="card">
+            <img class="thumb" src="${PRODUCT_IMAGES[p.id] || namedImage(p)}" alt="${esc(p.name)}"
+                 loading="lazy" onerror="this.onerror=null; this.src=FALLBACK_IMG;" />
+            <div class="card-body">
+              <div class="meta">
+                <span class="badge">ID #${p.id}</span>
+                <span class="${stockClass}">${stockText}</span>
+              </div>
+              <h3 class="title">${esc(p.name)}</h3>
+              <div class="meta"><span>${esc(p.category)}</span><span>${p.sold} sold</span></div>
+              <div class="price">${money(p.price)}</div>
+              <div class="actions">
+                <input type="number" id="qty-${p.id}" min="1" max="${Math.max(1, p.stock)}" value="1" ${off} />
+                <button data-add="${p.id}" ${off}>Add to Cart</button>
+              </div>
+            </div>
+          </article>`;
+      }).join("");
+    }
+
+    // =================================================================
+    // 4. CART: add items, load the cart, compute discount / tax / total
+    // =================================================================
+    async function addToCart(productId) {
+      const qty = parseInt($(`qty-${productId}`).value, 10) || 0;
+      const res = await apiFetch(`/api/cart?productId=${productId}&quantity=${qty}`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) return setToast(data.error || "Could not add item.", true);
+      setToast(data.message || "Added to cart.");
+      await Promise.all([loadProducts(), loadCart()]);   // refresh stock + cart
+    }
+
+    async function loadCart() {
+      try {
+        const res = await apiFetch("/api/cart");
+        latestCart = await res.json();
+      } catch (e) {
+        latestCart = { items: [], total: 0 };
+      }
+
+      // Total units in the cart (for the hero stat)
+      const units = latestCart.items.reduce((sum, i) => sum + i.quantity, 0);
+      $("statUnits").textContent = units;
+      $("fabUnits").textContent = units;
+
+      if (!latestCart.items.length) {
+        $("cartItems").className = "empty";
+        $("cartItems").textContent = "Your cart is empty.";
+      } else {
+        $("cartItems").className = "";
+        $("cartItems").innerHTML = latestCart.items.map(item => `
+          <div class="cart-item">
+            <span>${esc(item.name)}
+              <small>${item.quantity} × ${money(item.lineTotal / item.quantity)}</small></span>
+            <strong>${money(item.lineTotal)}</strong>
+          </div>`).join("");
+      }
+      renderCartSummary();
+    }
+
+    // Promo codes are a client-side preview only (the server total is unchanged)
+    function applyPromo() {
+      const code = $("promoInput").value.trim().toUpperCase();
+      if (code === "SAVE10") {
+        discountRate = 0.10;
+        setToast("Promo SAVE10 applied (10% off).");
+      } else {
+        discountRate = 0;
+        setToast("Invalid promo code. Try SAVE10.", true);
+      }
+      renderCartSummary();
+    }
+
+    // Subtotal (from C++) -> minus discount -> plus optional 8% tax = Total
+    function renderCartSummary() {
+      const subtotal = Number(latestCart.total || 0);
+      const discount = subtotal * discountRate;
+      const afterDiscount = subtotal - discount;
+      const tax = $("taxToggle").checked ? afterDiscount * 0.08 : 0;
+      const total = afterDiscount + tax;
+
+      $("sumSubtotal").textContent = money(subtotal);
+      $("sumDiscount").textContent = "-" + money(discount);
+      $("sumTax").textContent = money(tax);
+      $("sumTotal").textContent = money(total);
+      $("statSubtotal").textContent = money(subtotal);
+      $("checkoutBtn").disabled = latestCart.items.length === 0;
+    }
+
+    // =================================================================
+    // 5. CHECKOUT: show receipt, then empty the cart
+    //    The stock that was reserved stays deducted on the server.
+    // =================================================================
+    async function checkout() {
+      // Remember the money summary before the cart is emptied
+      const summary = ["Subtotal", "Discount", "Tax"].map(label =>
+        `<div class="receipt-line"><span>${label}</span><span>${$("sum" + label).textContent}</span></div>`).join("");
+      const totalPaid = $("sumTotal").textContent;
+
+      // The server turns the cart into an order and gives back its tracking ID
+      const res = await apiFetch("/api/checkout", { method: "POST" });
+      const order = await res.json();
+      if (!res.ok) return setToast(order.error || "Checkout failed.", true);
+
+      const lines = order.items.map(i =>
+        `<div class="receipt-line"><span>${esc(i.name)} × ${i.quantity}</span><span>${money(i.lineTotal)}</span></div>`
+      ).join("");
+      $("receiptBody").innerHTML = `
+        <div class="receipt-line"><span>Tracking ID</span><strong style="color:#fca5a5;">${esc(order.orderId)}</strong></div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">${new Date(order.placedAt * 1000).toLocaleString()} · Status: ${esc(order.status)}</div>
+        ${lines}
+        <hr style="border-color:var(--border);">
+        ${summary}
+        <div class="receipt-line"><strong>Total Paid</strong><strong>${totalPaid}</strong></div>`;
+      $("receiptDialog").showModal();
+
+      discountRate = 0;
+      $("promoInput").value = "";
+      await Promise.all([loadCart(), loadProducts(), loadOrders()]);
+    }
+
+    // =================================================================
+    // 5b. ORDER TRACKING: Binary Search by order number on the server
+    //     Status moves Placed -> Packed -> Shipped -> Delivered (1 min each in the demo)
+    // =================================================================
+    const STEPS = ["Placed", "Packed", "Shipped", "Delivered"];
+
+    function orderCard(order) {
+      const reached = STEPS.indexOf(order.status);
+      const timeline = STEPS.map((step, i) =>
+        `<div class="step ${i <= reached ? "done" : ""}"><div class="dot"></div>${step}</div>`).join("");
+      const items = order.items.map(i =>
+        `<div class="receipt-line"><span>${esc(i.name)} × ${i.quantity}</span><span>${money(i.lineTotal)}</span></div>`).join("");
+      return `
+        <div class="receipt-line"><strong>${esc(order.orderId)}</strong><span class="pill ${order.status}">${order.status}</span></div>
+        <div style="font-size:12px; color:var(--muted);">Placed ${new Date(order.placedAt * 1000).toLocaleString()}</div>
+        <div class="timeline">${timeline}</div>
+        ${items}
+        <div class="receipt-line"><strong>Total</strong><strong>${money(order.total)}</strong></div>`;
+    }
+
+    async function trackOrder(id) {
+      const text = (id || $("trackInput").value).trim();
+      if (!text) return;
+      $("trackInput").value = text;
+      const res = await apiFetch(`/api/orders?id=${encodeURIComponent(text)}`);
+      const data = await res.json();
+      $("trackResult").innerHTML = res.ok
+        ? orderCard(data)
+        : `<p style="color:var(--err); font-size:14px;">${esc(data.error || "Order not found.")}</p>`;
+    }
+
+    async function loadOrders() {
+      const res = await apiFetch("/api/orders");
+      const orders = await res.json();
+      $("statOrders").textContent = orders.length;
+      if (!orders.length) {
+        $("orderList").className = "empty";
+        $("orderList").textContent = "No orders yet.";
+        return;
+      }
+      $("orderList").className = "";
+      $("orderList").innerHTML = orders.map(o => `
+        <div class="order-line">
+          <span><strong>${esc(o.orderId)}</strong>
+            <small style="display:block; color:var(--muted);">${o.items.reduce((s, i) => s + i.quantity, 0)} item(s) · ${money(o.total)}</small></span>
+          <span class="row" style="align-items:center;">
+            <span class="pill ${o.status}">${o.status}</span>
+            <button class="ghost" data-track="${esc(o.orderId)}">View</button>
+          </span>
+        </div>`).join("");
+    }
+
+    // =================================================================
+    // 5c. INVENTORY: stock levels (least first, Merge Sort) and restocking
+    // =================================================================
+    async function loadInventory() {
+      const res = await apiFetch("/api/inventory");
+      const list = await res.json();
+      $("invUnits").textContent = list.reduce((s, p) => s + p.stock, 0);
+      $("invSold").textContent = list.reduce((s, p) => s + p.sold, 0);
+      $("invLow").textContent = list.filter(p => p.stock > 0 && p.stock <= 5).length;
+      $("invOut").textContent = list.filter(p => p.stock === 0).length;
+      $("invBody").innerHTML = list.map(p => {
+        const status = p.stock === 0 ? `<span class="stock-out">Out of stock</span>`
+          : p.stock <= 5 ? `<span class="stock-low">Low, restock</span>` : `<span class="stock-ok">OK</span>`;
+        return `
+          <tr>
+            <td>#${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.category)}</td><td>${money(p.price)}</td>
+            <td><strong>${p.stock}</strong></td><td>${p.sold}</td><td>${status}</td>
+            <td><input type="number" id="re-${p.id}" min="1" value="10" /> <button data-restock="${p.id}">Add</button></td>
+          </tr>`;
+      }).join("");
+    }
+
+    async function restockProduct(productId) {
+      const qty = parseInt($(`re-${productId}`).value, 10) || 0;
+      const res = await apiFetch(`/api/restock?productId=${productId}&quantity=${qty}`, { method: "POST" });
+      const data = await res.json();
+      $("invToast").style.color = res.ok ? "var(--ok)" : "var(--err)";
+      $("invToast").textContent = res.ok ? `Added ${qty} units to #${productId}.` : (data.error || "Restock failed.");
+      await Promise.all([loadInventory(), loadProducts()]);
+    }
+
+    // Switch between the Shop, Track Order and Inventory tabs
+    function showTab(id) {
+      ["shopPage", "trackPage", "stockPage"].forEach(page => $(page).classList.toggle("hidden", page !== id));
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === id));
+      if (id === "trackPage") loadOrders();
+      if (id === "stockPage") loadInventory();
+    }
+
+    // =================================================================
+    // 6. BUTTON / KEYBOARD WIRING
+    // =================================================================
+    $("searchBtn").addEventListener("click", () => { currentSort = ""; loadProducts(); });
+    $("sortBtn").addEventListener("click", () => { currentSort = "price"; loadProducts(); });
+    $("resetBtn").addEventListener("click", () => {
+      $("searchInput").value = "";
+      currentSort = "";
+      activeCategory = "All";
+      setToast("");
+      loadProducts();
+    });
+    $("searchInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") { currentSort = ""; loadProducts(); }
+    });
+
+    // One listener for all category chips and all "Add to Cart" buttons
+    $("chips").addEventListener("click", e => {
+      if (!e.target.dataset.cat) return;
+      activeCategory = e.target.dataset.cat;
+      renderChips();
+      renderProducts();
+    });
+    $("productGrid").addEventListener("click", e => {
+      if (e.target.dataset.add) addToCart(Number(e.target.dataset.add));
+    });
+
+    $("promoBtn").addEventListener("click", applyPromo);
+    $("taxToggle").addEventListener("change", renderCartSummary);
+    $("checkoutBtn").addEventListener("click", checkout);
+    $("printBtn").addEventListener("click", () => window.print());
+    $("closeReceiptBtn").addEventListener("click", () => $("receiptDialog").close());
+
+    document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => showTab(t.dataset.tab)));
+    $("trackBtn").addEventListener("click", () => trackOrder());
+    $("trackInput").addEventListener("keydown", e => { if (e.key === "Enter") trackOrder(); });
+    $("orderList").addEventListener("click", e => { if (e.target.dataset.track) trackOrder(e.target.dataset.track); });
+    $("invBody").addEventListener("click", e => { if (e.target.dataset.restock) restockProduct(Number(e.target.dataset.restock)); });
+    $("closeReceiptBtn").addEventListener("click", () => {
+      // After closing the receipt, jump to the Track Order tab
+      showTab("trackPage");
+    });
+
+    // First load
+    loadProducts();
+    loadCart();
+    loadOrders();
+  </script>
+</body>
+</html>
