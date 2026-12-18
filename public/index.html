@@ -228,6 +228,96 @@
 
   <script>
     // =================================================================
+    // 0. OFFLINE MODE (for static hosting like Vercel)
+    //    If the C++ server is not there, the same logic runs here in
+    //    JavaScript: Binary Search by ID, Linear Search by name, Merge Sort.
+    //    When the C++ server is running, it is always used instead.
+    // =================================================================
+    const local = {
+      catalog: [
+        { id: 101, name: "Mechanical Keyboard", price: 79.99, stock: 10 },
+        { id: 102, name: "Wireless Mouse", price: 24.50, stock: 25 },
+        { id: 103, name: "USB-C Hub", price: 34.00, stock: 15 },
+        { id: 104, name: "Laptop Stand", price: 45.99, stock: 8 },
+        { id: 105, name: "Noise-Cancel Headphones", price: 129.00, stock: 6 },
+        { id: 106, name: "Webcam HD 1080p", price: 59.90, stock: 12 },
+        { id: 107, name: "Gaming Mouse Pad", price: 14.99, stock: 30 },
+        { id: 108, name: "Smart Watch", price: 199.00, stock: 5 }
+      ],
+      cart: []
+    };
+
+    function localBinarySearch(id) {
+      let lo = 0, hi = local.catalog.length - 1;
+      while (lo <= hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (local.catalog[mid].id === id) return mid;
+        if (local.catalog[mid].id < id) lo = mid + 1; else hi = mid - 1;
+      }
+      return -1;
+    }
+
+    function localMergeSort(list) {
+      if (list.length <= 1) return list;
+      const mid = Math.floor(list.length / 2);
+      const left = localMergeSort(list.slice(0, mid)), right = localMergeSort(list.slice(mid));
+      const out = [];
+      while (left.length && right.length) out.push(left[0].price <= right[0].price ? left.shift() : right.shift());
+      return out.concat(left, right);
+    }
+
+    function localApi(url, method) {
+      const u = new URL(url, location.href), q = u.searchParams;
+      const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
+      if (u.pathname === "/api/products") {
+        const search = (q.get("search") || "").trim();
+        let result;
+        if (!search) result = local.catalog.map(p => ({ ...p }));
+        else if (/^\d+$/.test(search)) {
+          const i = localBinarySearch(parseInt(search, 10));
+          result = i === -1 ? [] : [{ ...local.catalog[i] }];
+        } else result = local.catalog.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).map(p => ({ ...p }));
+        if (q.get("sort") === "price") result = localMergeSort(result);
+        return reply(result);
+      }
+      if (u.pathname === "/api/cart" && method === "POST") {
+        const id = q.get("productId") || "", qty = q.get("quantity") || "";
+        if (!/^\d+$/.test(id) || !/^\d+$/.test(qty)) return reply({ error: "productId and quantity must be numbers." }, 400);
+        const quantity = parseInt(qty, 10);
+        if (quantity <= 0) return reply({ error: "Quantity must be at least 1." }, 400);
+        const i = localBinarySearch(parseInt(id, 10));
+        if (i === -1) return reply({ error: "Product not found." }, 400);
+        const p = local.catalog[i];
+        if (quantity > p.stock) return reply({ error: `Only ${p.stock} left in stock.` }, 400);
+        p.stock -= quantity;
+        const line = local.cart.find(c => c.productId === p.id);
+        if (line) line.quantity += quantity;
+        else local.cart.push({ productId: p.id, name: p.name, quantity, unitPrice: p.price });
+        return reply({ message: "Added to cart." });
+      }
+      if (u.pathname === "/api/cart") {
+        const items = local.cart.map(c => ({ productId: c.productId, name: c.name, quantity: c.quantity, lineTotal: c.quantity * c.unitPrice }));
+        return reply({ items, total: items.reduce((s, i) => s + i.lineTotal, 0) });
+      }
+      if (u.pathname === "/api/checkout") { local.cart = []; return reply({ message: "Order placed." }); }
+      return reply({ error: "Not found." }, 404);
+    }
+
+    // Try the C++ server first; if it is missing, switch to offline mode for good
+    let offlineMode = false;
+    async function apiFetch(url, options = {}) {
+      const method = options.method || "GET";
+      if (!offlineMode) {
+        try {
+          const res = await fetch(url, options);
+          if ((res.headers.get("content-type") || "").includes("application/json")) return res;
+        } catch (e) { /* server not reachable */ }
+        offlineMode = true;
+      }
+      return localApi(url, method);
+    }
+
+    // =================================================================
     // 1. PRODUCT IMAGES + OFFLINE FALLBACK
     //    Real photos come from Unsplash. If there is no internet (offline
     //    lab demo) the <img> onerror handler swaps in FALLBACK_IMG, a local
@@ -290,7 +380,7 @@
       if (currentSort) params.append("sort", currentSort);
 
       try {
-        const res = await fetch(`/api/products?${params}`);
+        const res = await apiFetch(`/api/products?${params}`);
         products = await res.json();
       } catch (e) {
         products = [];
@@ -349,7 +439,7 @@
     // =================================================================
     async function addToCart(productId) {
       const qty = parseInt($(`qty-${productId}`).value, 10) || 0;
-      const res = await fetch(`/api/cart?productId=${productId}&quantity=${qty}`, { method: "POST" });
+      const res = await apiFetch(`/api/cart?productId=${productId}&quantity=${qty}`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) return setToast(data.error || "Could not add item.", true);
       setToast(data.message || "Added to cart.");
@@ -358,7 +448,7 @@
 
     async function loadCart() {
       try {
-        const res = await fetch("/api/cart");
+        const res = await apiFetch("/api/cart");
         latestCart = await res.json();
       } catch (e) {
         latestCart = { items: [], total: 0 };
@@ -432,7 +522,7 @@
       $("receiptDialog").showModal();
 
       // Tell the server the order is placed (cart emptied), then clear the UI
-      await fetch("/api/checkout", { method: "POST" }).catch(() => {});
+      await apiFetch("/api/checkout", { method: "POST" }).catch(() => {});
       discountRate = 0;
       $("promoInput").value = "";
       await loadCart();
