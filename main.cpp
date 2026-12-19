@@ -40,7 +40,8 @@ struct Product {
     int id;
     string name;
     string category;
-    double price;
+    double price;       // our price
+    double marketPrice; // typical price in other shops (to show the saving)
     int stock;      // units left on the shelf
     int sold;       // units sold in placed orders
 };
@@ -66,30 +67,31 @@ const int LOW_STOCK = 5;
 
 // The catalog. It MUST stay sorted by id so Binary Search works.
 vector<Product> catalog = {
-    {101, "Mechanical Keyboard",      "Peripherals",    79.99, 10, 0},
-    {102, "Wireless Mouse",           "Peripherals",    24.50, 25, 0},
-    {103, "USB-C Hub",                "Accessories",    34.00, 15, 0},
-    {104, "Laptop Stand",             "Accessories",    45.99,  8, 0},
-    {105, "Noise-Cancel Headphones",  "Audio & Video", 129.00,  6, 0},
-    {106, "Webcam HD 1080p",          "Audio & Video",  59.90, 12, 0},
-    {107, "Gaming Mouse Pad",         "Accessories",    14.99, 30, 0},
-    {108, "Smart Watch",              "Wearables",     199.00,  5, 0},
-    {109, "27-inch Monitor",          "Displays",      229.00,  7, 0},
-    {110, "Portable Monitor 15.6",    "Displays",      149.00,  4, 0},
-    {111, "Bluetooth Speaker",        "Audio & Video",  39.99, 18, 0},
-    {112, "USB Microphone",           "Audio & Video",  69.00,  9, 0},
-    {113, "Fitness Band",             "Wearables",      49.99, 14, 0},
-    {114, "Wireless Earbuds",         "Audio & Video",  89.00, 11, 0},
-    {115, "External SSD 1TB",         "Storage",       109.00,  6, 0},
-    {116, "USB Flash Drive 64GB",     "Storage",        12.99, 40, 0},
-    {117, "MicroSD Card 128GB",       "Storage",        18.50, 22, 0},
-    {118, "Ergonomic Keyboard",       "Peripherals",    64.00,  3, 0},
-    {119, "Graphics Drawing Tablet",  "Peripherals",    74.50,  5, 0},
-    {120, "Laptop Backpack",          "Accessories",    42.00, 16, 0},
-    {121, "Power Bank 20000mAh",      "Accessories",    35.99, 20, 0},
-    {122, "Fast Charger 65W",         "Accessories",    29.99, 24, 0},
-    {123, "Gaming Controller",        "Gaming",         54.99, 10, 0},
-    {124, "Gaming Headset",           "Gaming",         79.00,  2, 0}
+    //  id   name                        category          price   market  stock sold
+    {101, "Mechanical Keyboard",      "Peripherals",     49.99,   69.99,  10, 0},
+    {102, "Wireless Mouse",           "Peripherals",     14.99,   24.99,  25, 0},
+    {103, "USB-C Hub",                "Accessories",     21.99,   34.99,  15, 0},
+    {104, "Laptop Stand",             "Accessories",     22.99,   32.99,   8, 0},
+    {105, "Noise-Cancel Headphones",  "Audio & Video",   74.99,   99.99,   6, 0},
+    {106, "Webcam HD 1080p",          "Audio & Video",   32.99,   49.99,  12, 0},
+    {107, "Gaming Mouse Pad",         "Accessories",      8.99,   14.99,  30, 0},
+    {108, "Smart Watch",              "Wearables",       99.00,  149.00,   5, 0},
+    {109, "27-inch Monitor",          "Displays",       139.00,  179.99,   7, 0},
+    {110, "Portable Monitor 15.6",    "Displays",        84.99,  119.99,   4, 0},
+    {111, "Bluetooth Speaker",        "Audio & Video",   24.99,   39.99,  18, 0},
+    {112, "USB Microphone",           "Audio & Video",   39.99,   59.99,   9, 0},
+    {113, "Fitness Band",             "Wearables",       26.99,   39.99,  14, 0},
+    {114, "Wireless Earbuds",         "Audio & Video",   29.99,   49.99,  11, 0},
+    {115, "External SSD 1TB",         "Storage",         64.99,   89.99,   6, 0},
+    {116, "USB Flash Drive 64GB",     "Storage",          6.49,    9.99,  40, 0},
+    {117, "MicroSD Card 128GB",       "Storage",         10.99,   15.99,  22, 0},
+    {118, "Ergonomic Keyboard",       "Peripherals",     42.99,   59.99,   3, 0},
+    {119, "Graphics Drawing Tablet",  "Peripherals",     39.99,   59.99,   5, 0},
+    {120, "Laptop Backpack",          "Accessories",     24.99,   39.99,  16, 0},
+    {121, "Power Bank 20000mAh",      "Accessories",     24.99,   39.99,  20, 0},
+    {122, "Fast Charger 65W",         "Accessories",     21.99,   35.99,  24, 0},
+    {123, "Gaming Controller",        "Gaming",          39.99,   59.99,  10, 0},
+    {124, "Gaming Headset",           "Gaming",          29.99,   49.99,   2, 0},
 };
 
 // The customer's cart
@@ -271,10 +273,11 @@ string restock(int productId, int quantity) {
 void printProducts(const vector<Product> &list) {
     if (list.empty()) { cout << "  No products found.\n"; return; }
     cout << left << setw(6) << "  ID" << setw(26) << "Name" << setw(15) << "Category"
-         << setw(10) << "Price" << setw(7) << "Stock" << "Sold\n";
+         << setw(10) << "Price" << setw(10) << "Market" << setw(7) << "Stock" << "Sold\n";
     for (const Product &p : list) {
         cout << "  " << setw(4) << p.id << setw(26) << p.name << setw(15) << p.category
              << "$" << setw(9) << fixed << setprecision(2) << p.price
+             << "$" << setw(9) << p.marketPrice
              << setw(7) << p.stock << p.sold
              << (p.stock <= LOW_STOCK ? "   <- LOW, restock" : "") << "\n";
     }
@@ -318,6 +321,7 @@ string productJson(const Product &p) {
     ostringstream out;
     out << "{\"id\":" << p.id << ",\"name\":\"" << p.name << "\",\"category\":\"" << p.category
         << "\",\"price\":" << fixed << setprecision(2) << p.price
+        << ",\"marketPrice\":" << p.marketPrice
         << ",\"stock\":" << p.stock << ",\"sold\":" << p.sold << "}";
     return out.str();
 }
